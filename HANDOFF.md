@@ -66,11 +66,19 @@ Aucune tâche en cours. Dernière mise à jour : 3 décembre 2026.
 - `tools/vercel_build.sh` : clone Flutter 3.41.9 (même version qu'en local), `pub get`, `flutter build web --release`. `.gitattributes` force LF sur les `.sh`.
 - Build web local de contrôle OK (23 min sur ce PC). Page testée : accueil affiché ; seule erreur console = l'erreur de plugin déjà connue, non bloquante.
 - À faire côté utilisateur : importer le dépôt GitHub `tahiryyvon/m-e-vazo` dans Vercel ; les réglages viennent de `vercel.json`.
-- En ligne, comme en local Web : pas de recherche YouTube ni de repli web des paroles (CORS). Piste : fonctions serverless Vercel `/api` servant de proxy.
+- Relais CORS `api/relay.js` (fonction Node Vercel, `/api/relay?url=…`, 60 s max) :
+  - même origine exigée (`sec-fetch-site` ou Origin/Referer) ;
+  - hôtes API YouTube (liste fermée) en GET/POST ; `*.googlevideo.com` en GET/HEAD avec Range ; autres sites en GET, HTTPS 443, IP publiques, 2 Mo ; redirections manuelles (3) revérifiées ;
+  - `set-cookie` YouTube renvoyé en `x-relay-set-cookie` (le navigateur masque `set-cookie`, youtube_explode en a besoin pour la page vidéo) ;
+  - `content-length` retiré quand l'amont était compressé (fetch décompresse ; sinon le navigateur tronquait la réponse).
+- Côté Dart : `lib/services/web_relay.dart` (`createRelayedClient()`, `relayMediaUrl()`), qui sur Web envoie tout au relais et ailleurs ne change rien. Branché dans `YoutubeService`, `LocalAudioProxy` web, `createPublicWebClient` (web) et le contrôleur (3e niveau de paroles désormais actif aussi sur Web). Relais configurable au build : `--dart-define=RELAY_URL=…`.
+- Vérifié dans le navigateur (serveur Node local imitant Vercel) : recherche YouTube (20 résultats), extraction du flux (MP4/AAC 128 kbps), repli web des paroles (paroles2chansons via DuckDuckGo). `flutter analyze` propre, `flutter test` : 110 verts.
+- **Bloquant hors relais (constaté le 3 décembre 2026)** : googlevideo renvoie 403 sur l'audio YouTube, aussi en natif depuis ce PC (script Dart : client par défaut et android → 403 ; tv/androidVr « unplayable » ; ios « unavailable »). Seul le premier Mo passe (plages bornées). youtube_explode_dart 3.1.0 est la dernière version. Pistes : attendre une mise à jour de la bibliothèque, jeton PO, ou autre source audio.
+- À surveiller : le relais n'a pas de limite de débit (seulement la règle de même origine) ; Genius bloque les robots (403) ; le 3e niveau de paroles sur Web a échoué une fois (« Null check » dans `YoutubeLyricsService`), non investigué.
 
 ## Limites connues
 
-- **Web** : recherche YouTube et repli web des paroles bloqués par CORS dans le navigateur (message affiché, bouton « Rechercher sur le Web » ouvre Google). Pas d'analyse d'accords audio sur Web. Fichiers importés valables uniquement pour la session (URL blob).
+- **Web** : recherche YouTube et paroles passent par le relais Vercel (`api/relay.js`) ; sans ce relais (ex. `python -m http.server`), elles échouent comme avant. Pas d'analyse d'accords audio sur Web. Fichiers importés valables uniquement pour la session (URL blob).
 - **Windows** : l'application se lance en plein écran (canal `me_vazo/window`, méthodes `toggleFullscreen` / `exitFullscreen`).
 - **Android** : barres système masquées (immersif), trafic HTTP en clair limité à `127.0.0.1` (proxy audio local). APK signé en debug : ajouter une vraie clé pour une publication.
 - Les moteurs de recherche limitent le débit après de nombreuses requêtes rapprochées (observé pendant les tests).

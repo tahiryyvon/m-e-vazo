@@ -5,12 +5,16 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../models/song.dart';
+import 'web_relay.dart';
 
 /// Service for searching and extracting audio from YouTube
 /// Uses direct Innertube API for search (immune to web parser breakages)
 /// and youtube_explode_dart for stream extraction
 class YoutubeService {
-  final YoutubeExplode _yt = YoutubeExplode();
+  // Sur Web, toutes les requêtes YouTube passent par le relais (CORS).
+  final YoutubeExplode _yt =
+      YoutubeExplode(httpClient: YoutubeHttpClient(createRelayedClient()));
+  final http.Client _http = createRelayedClient();
   bool _isDisposed = false;
 
   /// Searches YouTube for songs matching [query].
@@ -65,7 +69,7 @@ class YoutubeService {
       'query': query,
     };
 
-    final response = await http.post(
+    final response = await _http.post(
       Uri.parse(endpoint),
       headers: {
         'Content-Type': 'application/json',
@@ -431,6 +435,7 @@ class YoutubeService {
   void dispose() {
     _isDisposed = true;
     _yt.close();
+    _http.close();
     // Clean up temp files
     for (final file in _tempFileCache.values) {
       try { file.deleteSync(); } catch (_) {}

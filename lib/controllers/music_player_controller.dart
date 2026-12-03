@@ -9,7 +9,9 @@ import '../models/song.dart';
 import '../models/lyric_line.dart';
 import '../models/chord_event.dart';
 import '../models/chord_timeline.dart';
+import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../services/youtube_service.dart';
+import '../services/web_relay.dart';
 import '../services/windows_audio_player.dart';
 import '../services/local_audio_proxy.dart';
 import '../services/lrclib_service.dart';
@@ -55,7 +57,8 @@ class MusicPlayerController extends ChangeNotifier {
   final YoutubeService _youtubeService = YoutubeService();
   final LrcLibService _lyricsService = LrcLibService();
   final WebLyricsService _webLyrics = WebLyricsService();
-  final YoutubeLyricsService _youtubeLyrics = YoutubeLyricsService();
+  final YoutubeLyricsService _youtubeLyrics = YoutubeLyricsService(
+      client: YoutubeExplode(httpClient: YoutubeHttpClient(createRelayedClient())));
   final LocalTrackMetadata _localMetadata = LocalTrackMetadata();
   final StreamChordAnalyzer _streamChordAnalyzer = StreamChordAnalyzer();
   final ScreenAwakeService _screenAwake = ScreenAwakeService();
@@ -688,7 +691,7 @@ class MusicPlayerController extends ChangeNotifier {
           return;
         }
         await _audioPlayer!.stop();
-        await _audioPlayer!.setUrl(streamUrl);
+        await _audioPlayer!.setUrl(relayMediaUrl(streamUrl));
         await _audioPlayer!.play();
       }
     } catch (e) {
@@ -780,7 +783,7 @@ class MusicPlayerController extends ChangeNotifier {
         lyrics = await _webLyrics.search(title, artist, isCurrent: current);
       }
       if (!current()) return;
-      if ((lyrics == null || lyrics.isEmpty) && !kIsWeb) {
+      if (lyrics == null || lyrics.isEmpty) {
         // Deeper search: the YouTube description or a comment often holds
         // the words when no lyrics site has the song.
         debugPrint('[MusicPlayerController] Lyrics 3/3: YouTube description/comments…');
