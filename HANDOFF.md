@@ -2,14 +2,7 @@
 
 ## 0. Tâche en cours
 
-- Demande (3 décembre 2026) : « Masquer YouTube » (le son YouTube ne marche pas sur le site : ne plus tenter la lecture sur Web, garder la recherche pour les paroles, proposer l'import de fichier).
-- Dernière mise à jour : 3 décembre 2026
-- Étapes :
-  - ✅ Contrôleur : sur Web, `_playYouTubeSong` ne tente plus l'extraction ; message clair (paroles conservées).
-  - ✅ Recherche : bandeau sur Web au-dessus des résultats.
-  - ✅ `flutter analyze` propre, 110 tests verts, build web OK. Hors Web, rien ne change (tout derrière `kIsWeb` ; relais = client normal hors Web).
-  - ⏳ Commit/push puis vérification sur https://me-vazo.vercel.app/ après redéploiement.
-- Points d'attention : les 7 fichiers paroles non commités ne sont pas de cette tâche.
+Aucune tâche en cours. Dernière mise à jour : 3 décembre 2026.
 
 ## État
 
@@ -86,6 +79,8 @@
   - recherche YouTube : 20 résultats dans l'app ; paroles LRCLIB synchronisées (Imagine, 32 lignes) ; démo lue avec accords et paroles ;
   - Bing et les sites de paroles passent par le relais ; DuckDuckGo bloque les IP Vercel (403 « error-lite »), Bing prend le relais ;
   - audio YouTube : impossible. Depuis Vercel, YouTube répond « Video … is unavailable » à l'extraction (blocage des IP de datacenter), avant même le 403 googlevideo vu depuis ce PC.
+- **YouTube masqué sur le site (3 décembre 2026)** : sur Web, `_playYouTubeSong` ne tente plus la lecture et affiche `MusicPlayerController.youtubeAudioUnavailableOnWeb` ; les paroles se chargent quand même. Bandeau orange au-dessus des résultats de recherche (Web). Le bandeau d'erreur du lecteur est ajouté à la mise en page mobile paysage **sur Web seulement** (`kIsWeb`), pour ne rien changer sur Android. Windows/Android : aucun changement de comportement (consigne de l'utilisateur : ne pas casser ce qui marchait).
+- **Vercel** : projet unique `me-vazo` (équipe `tahiry-yvon-rabarisoas-projects`), redéployé à chaque push sur `main`. Le doublon `m-e-vazo` (même dépôt) a été supprimé à la demande de l'utilisateur. CLI Vercel 68.5.0 installée et connectée (`tahiryyvon`), plugin Vercel et MCP `https://mcp.vercel.com` ajoutés à Claude Code.
 - À surveiller : le relais n'a pas de limite de débit (seulement la règle de même origine) ; Genius bloque les robots (403) ; le 3e niveau de paroles sur Web a échoué une fois (« Null check » dans `YoutubeLyricsService`), non investigué.
 
 ## Limites connues

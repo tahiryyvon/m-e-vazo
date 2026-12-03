@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../controllers/music_player_controller.dart';
@@ -276,6 +277,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
           child: Center(child: MobileChordPanel(controller: widget.controller))),
         Expanded(child: Column(children: [
           _buildAppBar(song),
+          // Web seulement : Android garde sa mise en page d'origine.
+          if (kIsWeb && widget.controller.errorMessage != null)
+            _buildErrorBanner(song),
           Expanded(child: SyncedLyricsChordsView(
             controller: widget.controller, currentPosition: _position,
             showChordsHeader: false,
