@@ -8,6 +8,62 @@ const sample = '<title>Test Band – Test Song Lyrics</title>'
     'Another invented line, with &amp; punctuation</div>';
 
 void main() {
+  const serasera = '<title>Aiza izy izay? - Mireille</title>'
+      '<div id="6abc123">An invented first hiddenword line here<br>'
+      'Another invented lyric line here<br>Final invented line for testing</div>'
+      '<div class="comments">Unrelated comments</div>'
+      '<script>const trapWords = ["hiddenword"]; '
+      'const contentDiv = document.getElementById("6abc123");</script>';
+
+  test('extracts Serasera visible lyrics from its dynamic container', () {
+    final source = Uri.parse('https://tononkira.serasera.org/hira/mireille/aiza-izy-izay');
+    final lines = WebLyricsService.parsePage(serasera, source, 'Aiza izy izay', 'Mireille')!;
+    expect(lines.length, 3);
+    expect(lines.first.text, 'An invented first line here');
+    expect(lines.every((l) => !l.isSynced && l.sourceUrl == source), isTrue);
+    expect(WebLyricsService.parsePage(serasera, source, 'Aiza izy izay', 'Other Artist'), isNull);
+  });
+
+  test('finds Serasera directly when Google supplies no usable result', () async {
+    final service = WebLyricsService(client: MockClient((request) async {
+      if (request.url.host == 'www.google.com') return http.Response('No results', 200);
+      if (request.url.path == '/tononkira') {
+        expect(request.url.queryParameters['lohateny'], 'Aiza izy izay');
+        return http.Response('<a href="/hira/mireille/aiza-izy-izay">Song</a>', 200);
+      }
+      return http.Response(serasera, 200);
+    }));
+    addTearDown(service.dispose);
+    final lines = await service.search('Aiza izy izay', 'Mireille', isCurrent: () => true);
+    expect(lines!.length, 3);
+  });
+
+  test('tries loose query after strict results were rejected', () async {
+    final service = WebLyricsService(client: MockClient((request) async {
+      if (request.url.host == 'www.google.com') {
+        final strict = request.url.queryParameters['q']!.contains('"');
+        return http.Response('<a href="https://genius.com/${strict ? 'wrong' : 'right'}">Song</a>', 200);
+      }
+      if (request.url.path == '/right') {
+        return http.Response(sample, 200, headers: {'content-type': 'text/html; charset=utf-8'});
+      }
+      return http.Response('', 200);
+    }));
+    addTearDown(service.dispose);
+    expect(await service.search('Test Song', 'Test Band', isCurrent: () => true), isNotNull);
+  });
+  test('rejects wrong artist, linked lists and comments even with the right title', () {
+    final source = Uri.parse('https://example-lyrics.org/test-song');
+    final links = List.generate(12, (i) => '<a href="/$i">Popular song number $i</a><br>').join();
+    expect(WebLyricsService.parsePage('<title>Test Band Test Song Lyrics</title><div>$links</div>',
+        source, 'Test Song', 'Test Band'), isNull);
+    expect(WebLyricsService.parsePage(sample.replaceAll('Test Band', 'Other Artist'),
+        Uri.parse('https://genius.com/test-song-lyrics'), 'Test Song', 'Test Band'), isNull);
+    final comments = List.generate(12, (i) => 'This song is my favorite number $i').join('<br>');
+    expect(WebLyricsService.parsePage('<title>Test Band Test Song Lyrics</title>'
+        '<div data-lyrics-container="true">$comments</div>',
+        Uri.parse('https://genius.com/test-song-lyrics'), 'Test Song', 'Test Band'), isNull);
+  });
   // Each redirect hop is re-checked by the public client's connection
   // factory (HTTPS + public IP, see public_web_client_test); here we check
   // the hop count is bounded and a redirect answer never yields lyrics.
@@ -106,7 +162,7 @@ void main() {
     addTearDown(service.dispose);
     final lines = await service.search('Test Song', 'Test Band', isCurrent: () => true);
     expect(requests.map((u) => u.host).toList(),
-        ['www.google.com', 'html.duckduckgo.com', 'www.bing.com', 'genius.com']);
+        ['www.google.com', 'tononkira.serasera.org', 'html.duckduckgo.com', 'www.bing.com', 'genius.com']);
     expect(lines, isNotNull);
     expect(lines!.length, 2);
   });

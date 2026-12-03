@@ -35,6 +35,43 @@ class SyncedLyricsChordsView extends StatefulWidget {
 class _SyncedLyricsChordsViewState extends State<SyncedLyricsChordsView> {
   final ScrollController _scrollController = ScrollController();
   int _lastScrolledIndex = -1;
+  Object? _lastLyrics;
+  Duration? _lastPlainPosition;
+  Duration? _lastPlainDuration;
+  double? _lastPlainExtent;
+  PlaybackState? _lastPlainState;
+
+  Duration? get _plainDuration {
+    final duration = widget.controller.currentDuration;
+    if (duration != null && duration > Duration.zero) return duration;
+    return null;
+  }
+
+  void _scrollPlainLyrics() {
+    final duration = _plainDuration;
+    if (duration == null || !_scrollController.hasClients) return;
+    final position = widget.currentPosition;
+    final extent = _scrollController.position.maxScrollExtent;
+    final state = widget.controller.state;
+    if (_lastPlainPosition == position && _lastPlainDuration == duration &&
+        _lastPlainExtent == extent && _lastPlainState == state) {
+      return;
+    }
+    final previous = _lastPlainPosition;
+    final seek = previous == null || position < previous ||
+        (position - previous).inMilliseconds > 2000;
+    final target = extent * (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+    _lastPlainPosition = position;
+    _lastPlainDuration = duration;
+    _lastPlainExtent = extent;
+    _lastPlainState = state;
+    if (seek || state != PlaybackState.playing || MediaQuery.of(context).disableAnimations) {
+      _scrollController.jumpTo(target);
+    } else {
+      _scrollController.animateTo(target,
+          duration: const Duration(milliseconds: 900), curve: Curves.linear);
+    }
+  }
   // One GlobalKey per lyric line — allows Scrollable.ensureVisible to find
   // the exact render position and scroll it precisely to the centre.
   final List<GlobalKey> _lyricKeys = [];
@@ -52,7 +89,17 @@ class _SyncedLyricsChordsViewState extends State<SyncedLyricsChordsView> {
   }
 
   void _maybeScrollToActive() {
-    if (widget.controller.lyrics?.firstOrNull?.isSynced == false) return;
+    if (!mounted) return;
+    final lyrics = widget.controller.lyrics;
+    if (!identical(lyrics, _lastLyrics)) {
+      _lastLyrics = lyrics;
+      _lastScrolledIndex = -1;
+      _lastPlainPosition = null;
+    }
+    if (lyrics?.firstOrNull?.isSynced == false) {
+      _scrollPlainLyrics();
+      return;
+    }
     final idx = widget.controller.currentLyricIndex;
     if (idx < 0 || idx == _lastScrolledIndex) return;
     if (!_scrollController.hasClients) return;
@@ -93,8 +140,10 @@ class _SyncedLyricsChordsViewState extends State<SyncedLyricsChordsView> {
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Text('Paroles non synchronisées · défilement manuel',
-                        style: TextStyle(color: Colors.white70, fontSize: 11)),
+                    Text(_plainDuration == null
+                        ? 'Paroles non synchronisées · durée audio en attente'
+                        : 'Défilement automatique estimé · paroles non synchronisées',
+                        style: const TextStyle(color: Colors.white70, fontSize: 11)),
                     if (allLyrics.first.sourceUrl != null)
                       TextButton(
                         onPressed: () => _openSource(allLyrics.first.sourceUrl!),
@@ -316,6 +365,23 @@ class _SyncedLyricsChordsViewState extends State<SyncedLyricsChordsView> {
   }
 
   Widget _buildLyricsList(List<dynamic> lyrics, int currentIndex) {
+    if (lyrics.isNotEmpty && !lyrics.first.isSynced) {
+      // Lay out the complete plain text so wrapping, stanza gaps and font
+      // scaling determine an exact scroll distance (no lazy extent estimate).
+      return SingleChildScrollView(
+        controller: _scrollController,
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final lyric in lyrics)
+            InkWell(onTap: null, child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Text(lyric.text, textAlign: TextAlign.center,
+                style: TextStyle(fontSize: widget.lyricFontSize,
+                    color: Colors.white70, height: 1.5)),
+            )),
+        ]),
+      );
+    }
     // Rebuild key list when lyrics change size
     if (_lyricKeys.length != lyrics.length) {
       _lyricKeys.clear();

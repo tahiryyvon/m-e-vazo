@@ -2,6 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:guitar_lyrics_player/services/lyrics_text_extractor.dart';
 
 void main() {
+  test('rejects menus and long blocks of reactions rather than lyrics', () {
+    expect(LyricsTextExtractor.extract(List.filled(12, 'Love this song so much').join('\n')), isNull);
+    expect(LyricsTextExtractor.extract('Home page\nSign in now\nPrivacy policy\n'
+        'Accept all cookies\nRelated songs\nLeave a reply\nRead more here\nRegister now'), isNull);
+    expect(LyricsTextExtractor.isPlausibleBlock(['Lyrics unavailable', 'Read more here'], minLines: 2), isFalse);
+  });
   const description = '''
 Invented Song - Test Band (Official Lyric Video)
 Stream it everywhere: https://example.org/listen

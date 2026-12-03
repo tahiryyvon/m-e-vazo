@@ -5,6 +5,7 @@ import 'package:html/parser.dart' as html;
 import 'package:html/dom.dart';
 import 'package:http/http.dart' as http;
 import '../models/lyric_line.dart';
+import 'lyrics_text_extractor.dart';
 import 'public_web_client.dart';
 
 /// Best-effort public-page lookup used when LRCLIB has nothing.
@@ -121,10 +122,11 @@ class WebLyricsService {
     var pagesOpened = 0;
 
     for (final query in _queries(title, artist)) {
-      var anyCandidate = false;
       for (final engine in _engines) {
         if (!alive()) return null;
-        final links = await _searchEngine(engine, query);
+        final links = engine == 'serasera'
+            ? await _searchSerasera(title)
+            : await _searchEngine(engine, query);
         if (!alive()) return null;
         // Only open pages whose address already looks like this song's
         // lyrics: this keeps dictionaries and forums from eating the budget.
@@ -134,7 +136,6 @@ class WebLyricsService {
         debugPrint('[WebLyricsService] $engine: ${links.length} results, '
             '${candidates.length} plausible'
             '${candidates.isEmpty ? '' : ' (first: ${candidates.first.host})'}');
-        if (candidates.isNotEmpty) anyCandidate = true;
 
         var openedHere = 0;
         for (final url in candidates) {
@@ -154,15 +155,30 @@ class WebLyricsService {
           }
         }
       }
-      // The loose query only helps when the strict one matched nothing.
-      if (anyCandidate) return null;
     }
     return null;
   }
 
   // ── Search engines ──────────────────────────────────────────────────
 
-  static const _engines = ['google', 'duckduckgo', 'bing'];
+  static const _engines = ['google', 'serasera', 'duckduckgo', 'bing'];
+
+  Future<List<Uri>> _searchSerasera(String title) async {
+    final base = Uri.https('tononkira.serasera.org', '/tononkira',
+        {'lohateny': title.trim()});
+    final page = await _get(base);
+    if (page == null) return const [];
+    final document = html.parse(page);
+    final links = <Uri>{};
+    for (final anchor in document.querySelectorAll('a[href]')) {
+      final uri = base.resolve(anchor.attributes['href']!);
+      if (uri.scheme == 'https' && uri.host == base.host &&
+          RegExp(r'^/(?:mg/|fr/)?hira/[^/]+/[^/]+/?$').hasMatch(uri.path)) {
+        links.add(uri.removeFragment());
+      }
+    }
+    return links.toList();
+  }
 
   Future<List<Uri>> _searchEngine(String engine, String query) async {
     switch (engine) {
@@ -348,16 +364,19 @@ class WebLyricsService {
     final selector = _selectorFor(source.host.toLowerCase());
     // Known lyrics sites: most title words must appear; unknown sites (any
     // first search result) need a stronger match since nothing else vouches
-    // for them. In both cases the artist must appear unless the title is exact.
+    // for them. In both cases the artist must appear.
     final threshold = selector != null ? 0.6 : 0.75;
-    if (titleCoverage < threshold || (titleCoverage < 1 && artistCoverage == 0)) {
+    if (titleCoverage < threshold || artistCoverage < 0.75) {
       debugPrint('[WebLyricsService] ${source.host}: not this song '
           '(title ${(titleCoverage * 100).round()}%, artist ${(artistCoverage * 100).round()}%)');
       return null;
     }
 
     String? text;
-    if (selector != null) {
+    if (source.host == 'tononkira.serasera.org') {
+      text = _seraseraText(document);
+    }
+    if (text == null && selector != null) {
       final containers = document.querySelectorAll(selector);
       if (containers.isNotEmpty) {
         text = containers.map(_blockText).join('\n\n');
@@ -373,7 +392,8 @@ class WebLyricsService {
     final filled = lines.where((l) => l.isNotEmpty).length;
     final total = lines.fold<int>(0, (n, l) => n + l.length);
     final minLines = selector != null ? 2 : 8;
-    if (filled < minLines || total < 40 || total > 50000) {
+    if (filled < minLines || total < 40 || total > 50000 ||
+        !LyricsTextExtractor.isPlausibleBlock(lines, minLines: minLines)) {
       debugPrint('[WebLyricsService] ${source.host}: block rejected ($filled lines, $total chars)');
       return null;
     }
@@ -384,12 +404,46 @@ class WebLyricsService {
         .toList();
   }
 
+  /// Mirrors the site's visible text without executing third-party scripts.
+  /// Serasera declares the current lyrics element and hidden words as data.
+  static String? _seraseraText(Document document) {
+    for (final script in document.querySelectorAll('script')) {
+      final wordsMatch = RegExp(r'const\s+trapWords\s*=\s*(\[[^;]*\])\s*;')
+          .firstMatch(script.text);
+      final idMatch = RegExp('const\\s+contentDiv\\s*=\\s*document\\.getElementById\\("([a-zA-Z0-9_-]+)"\\)')
+          .firstMatch(script.text);
+      if (wordsMatch == null || idMatch == null) continue;
+      // IDs beginning with a digit are valid HTML but cannot be used as
+      // unescaped CSS identifiers by html's getElementById implementation.
+      final container = document.querySelectorAll('[id]')
+          .where((element) => element.id == idMatch[1]).firstOrNull;
+      if (container == null) continue;
+      try {
+        final words = jsonDecode(wordsMatch[1]!) as List<dynamic>;
+        if (words.length > 20 || words.any((w) => w is! String || w.isEmpty || w.length > 100)) {
+          continue;
+        }
+        var text = _blockText(container);
+        for (final word in words.cast<String>()) {
+          text = text.replaceAll(RegExp('\\b${RegExp.escape(word)}\\b'), '');
+        }
+        return text;
+      } on FormatException {
+        continue;
+      } on TypeError {
+        continue;
+      }
+    }
+    return null;
+  }
+
   static const _junkSelector =
       'script, style, button, iframe, noscript, svg, form, select, input, '
       '[aria-hidden="true"], .ad, .ads, [class*="advert"], [id*="advert"], '
       // Genius: translations list and "<Title> Lyrics" header share the container.
       '[data-exclude-from-selection="true"], [class*="LyricsHeader"], '
-      '[class*="Translation"]';
+      '[class*="Translation"], [class*="comment"], [id*="comment"], '
+      '[class*="cookie"], [id*="cookie"], [role="navigation"]';
   static const _blockTags = {
     'p', 'div', 'li', 'h1', 'h2', 'h3', 'h4', 'section', 'article', 'pre',
     'blockquote', 'tr', 'td', 'ul', 'ol',
@@ -500,6 +554,7 @@ class WebLyricsService {
       final short = s.totalShort;
       final long = s.totalLong;
       final lines = short + long;
+      if (s.linkedChars > s.totalChars * 0.3) continue;
       if (lines < 8) continue;
       if (short / lines < 0.85) continue;
       final avg = s.totalChars / lines;
@@ -561,6 +616,7 @@ class WebLyricsService {
           continue;
         }
         final child = _scan(node, memo, pre || tag == 'pre');
+        stats.linkedChars += child.linkedChars;
         final block = _blockTags.contains(tag);
         if (block || child.short + child.long > 0) {
           flush();
@@ -573,12 +629,14 @@ class WebLyricsService {
       }
     }
     stats.inlineTail = current;
+    if (element.localName == 'a') stats.linkedChars = stats.totalChars;
     memo[element] = stats;
     return stats;
   }
 }
 
 class _LineStats {
+  int linkedChars = 0;
   int short = 0;
   int long = 0;
   int chars = 0;

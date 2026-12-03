@@ -28,7 +28,7 @@ class YoutubeLyricsService {
         video = await _yt.videos.get(videoId).timeout(_timeout);
       } else {
         final hits = await _yt.search.search('$title $artist').timeout(_timeout);
-        video = _bestHit(hits, title) ?? hits.firstOrNull;
+        video = _bestHit(hits, title, artist);
       }
       if (video == null || !isCurrent()) return null;
       final watchUrl = Uri.https('www.youtube.com', '/watch', {'v': video.id.value});
@@ -80,13 +80,17 @@ class YoutubeLyricsService {
       s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
 
   /// First search hit whose title contains at least half of the song title's words.
-  static Video? _bestHit(List<Video> hits, String title) {
+  static Video? _bestHit(List<Video> hits, String title, String artist) {
     final words = _normalize(title).split(' ').where((w) => w.length >= 2).toList();
     if (words.isEmpty) return null;
     for (final hit in hits) {
       final haystack = _normalize(hit.title).split(' ').toSet();
       final found = words.where(haystack.contains).length;
-      if (found * 2 >= words.length) return hit;
+      final artistWords = _normalize(artist).split(' ').where((w) => w.length >= 2).toList();
+      final artistText = _normalize('${hit.title} ${hit.author}').split(' ').toSet();
+      final artistMatches = artist.toLowerCase() == 'unknown artist' || artistWords.isEmpty ||
+          artistWords.where(artistText.contains).length >= artistWords.length * 0.75;
+      if (found >= words.length * 0.75 && artistMatches) return hit;
     }
     return null;
   }
