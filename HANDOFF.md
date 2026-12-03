@@ -1,5 +1,9 @@
 # Handoff — M'e-Vazo (25 octobre 2026)
 
+## 0. Tâche en cours
+
+Aucune tâche en cours. Dernière mise à jour : 3 décembre 2026.
+
 ## État
 
 - Branche `main`, arbre de travail propre. Derniers commits :
@@ -55,6 +59,14 @@
 - Diagrammes d'accords à hauteur fixe : un accord barré (ligne « Barré · case N ») ne change plus la taille du panneau.
 - À vérifier sur appareil : latence réelle des clics (pas de compensation de latence de sortie), en particulier sur Windows et Web.
 - Erreur préexistante sur Web : au démarrage, un plugin appelle un canal natif absent (« No implementation found »), déjà présent avant le métronome. Non bloquant, à identifier.
+
+## Déploiement Vercel (3 décembre 2026)
+
+- `vercel.json` : pas de framework, `buildCommand` = `bash tools/vercel_build.sh`, sortie `build/web`. `index.html`, `flutter_bootstrap.js`, le service worker, le manifeste et `version.json` sont servis en `no-cache` (sinon les visiteurs gardent l'ancienne version).
+- `tools/vercel_build.sh` : clone Flutter 3.41.9 (même version qu'en local), `pub get`, `flutter build web --release`. `.gitattributes` force LF sur les `.sh`.
+- Build web local de contrôle OK (23 min sur ce PC). Page testée : accueil affiché ; seule erreur console = l'erreur de plugin déjà connue, non bloquante.
+- À faire côté utilisateur : importer le dépôt GitHub `tahiryyvon/m-e-vazo` dans Vercel ; les réglages viennent de `vercel.json`.
+- En ligne, comme en local Web : pas de recherche YouTube ni de repli web des paroles (CORS). Piste : fonctions serverless Vercel `/api` servant de proxy.
 
 ## Limites connues
 
