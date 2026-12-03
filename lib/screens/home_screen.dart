@@ -8,6 +8,7 @@ import 'library_screen.dart';
 import 'mic_listen_screen.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/player_keyboard_controls.dart';
+import '../widgets/youtube_embed_view.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -35,6 +36,72 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _currentIndex = 1);
     _controller.playSong(song);
   }
+
+  /// Lecteur YouTube officiel : hors de l'IndexedStack pour rester monté et
+  /// visible sur tous les onglets ; au moins 200 × 200 px (règle YouTube).
+  Widget _buildYoutubeEmbedPanel({double? width}) {
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        if (!_controller.showYoutubeEmbed) return const SizedBox.shrink();
+        final embed = _controller.youtubeEmbed;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+          child: SizedBox(
+            width: width,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 28,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.smart_display_rounded,
+                          size: 16, color: Color(0xFFFF8C00)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Vidéo YouTube',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.7),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (!_controller.isYoutubeEmbedActive)
+                        IconButton(
+                          tooltip: 'Fermer le lecteur YouTube',
+                          icon: const Icon(Icons.close_rounded,
+                              size: 16, color: Color(0xFF888888)),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                              minWidth: 28, minHeight: 28),
+                          onPressed: _controller.closeYoutubeEmbed,
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  height: YoutubeEmbedView.minSide,
+                  child: YoutubeEmbedView(
+                    // Nouveau lecteur après fermeture : nouvelle vue.
+                    key: ObjectKey(embed.youtube),
+                    embed: embed,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// La vidéo montre déjà ce qui joue : pas de mini-lecteur en plus.
+  bool get _showMiniPlayer =>
+      _currentIndex != 1 && !_controller.showYoutubeEmbed;
 
   @override
   Widget build(BuildContext context) {
@@ -129,6 +196,13 @@ class _HomeScreenState extends State<HomeScreen> {
             child: IndexedStack(
               index: _currentIndex,
               children: screens,
+            ),
+          ),
+          SafeArea(
+            left: false,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: _buildYoutubeEmbedPanel(width: 220),
             ),
           ),
         ],
@@ -254,8 +328,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   const Spacer(),
 
+                  _buildYoutubeEmbedPanel(),
+
                   // Mini player in sidebar when not on player screen
-                  if (_currentIndex != 1)
+                  if (_showMiniPlayer)
                     Padding(
                       padding: const EdgeInsets.all(8),
                       child: MiniPlayer(
@@ -291,8 +367,9 @@ class _HomeScreenState extends State<HomeScreen> {
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          _buildYoutubeEmbedPanel(),
           // Only show mini player when NOT already on player tab
-          if (_currentIndex != 1)
+          if (_showMiniPlayer)
             MiniPlayer(
               controller: _controller,
               onTap: () => setState(() => _currentIndex = 1),

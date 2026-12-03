@@ -2,7 +2,17 @@
 
 ## 0. Tâche en cours
 
-Aucune tâche en cours. Dernière mise à jour : 3 décembre 2026.
+- Demande (3 décembre 2026) : « Oui, lecteur officiel » (remplacer la lecture YouTube par le lecteur YouTube officiel intégré).
+- Dernière mise à jour : 3 décembre 2026
+- Étapes :
+  - ✅ Paquets : `youtube_player_iframe` 6.0.2 (Web/Android/iOS/macOS via webview_flutter), `webview_win_floating` 3.0.3 (Windows/Linux). 6.0.4 refusé (Dart 3.13 requis).
+  - ✅ `lib/services/youtube_embed_player.dart` + mode « vidéo intégrée » dans `MusicPlayerController` (position, pause, seek, volume, muet → vidéo ; fichiers locaux et démo inchangés).
+  - ✅ Vidéo affichée dans `HomeScreen` (toujours montée, hors IndexedStack) : barre latérale (bureau), colonne droite (paysage), bande au-dessus de la navigation (portrait). Viewport ≥ 200×200 (règle YouTube).
+  - ✅ Accords : pas d'analyse pour YouTube (pas d'accès au son) ; message clair.
+  - ⏳ `flutter analyze` propre, 110 tests verts. Branche `feat/lecteur-youtube-officiel` poussée : Vercel construit un aperçu (l'utilisateur demande de NE PAS compiler/lancer sur son PC pendant qu'il travaille, ni l'app Windows qui s'ouvre en plein écran ; tests dans le navigateur intégré uniquement).
+  - ⬜ Vérifier l'aperçu, puis fusionner dans `main`.
+  - ⬜ Défilement horizontal signalé sur la version PC quand on réduit la fenêtre : à diagnostiquer.
+- Points d'attention : ne pas utiliser le widget `YoutubePlayer` du paquet (OverlayPortal visible au-dessus des autres onglets sur mobile). Windows : vue web native flottante, rien ne peut s'afficher au-dessus. Créer le `YoutubePlayerController` paresseusement (les tests n'ont pas de plateforme WebView).
 
 ## État
 
