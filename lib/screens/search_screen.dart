@@ -497,6 +497,44 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _buildResults() {
+    if (!kIsWeb) return _buildResultList();
+    return Column(
+      children: [
+        _buildWebYoutubeNotice(),
+        Expanded(child: _buildResultList()),
+      ],
+    );
+  }
+
+  /// Sur le site, les résultats YouTube servent à trouver les paroles :
+  /// YouTube ne livre pas le son aux serveurs.
+  Widget _buildWebYoutubeNotice() {
+    return Container(
+      key: const Key('web-youtube-notice'),
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFF8C00).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFF8C00).withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, color: Color(0xFFFF8C00), size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              "Sur le site, YouTube sert à trouver les paroles : le son n'est pas lu. "
+              'Pour écouter, importez le fichier audio dans Ma Bibliothèque.',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12.5),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResultList() {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 600;

@@ -230,6 +230,13 @@ class MusicPlayerController extends ChangeNotifier {
 
   // Error message
   String? _errorMessage;
+
+  /// Sur le site web, YouTube refuse de livrer le son aux serveurs (Vercel) :
+  /// la recherche sert aux paroles, l'écoute passe par un fichier importé.
+  static const String youtubeAudioUnavailableOnWeb =
+      "Le son des vidéos YouTube n'est pas disponible sur le site. "
+      'Les paroles restent affichées ; pour écouter, importez le fichier audio '
+      'dans Ma Bibliothèque.';
   String? get errorMessage => _errorMessage;
 
   // Metadata loading flags (chords block playback start, lyrics do not)
@@ -623,6 +630,11 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   Future<void> _playYouTubeSong(Song song) async {
+    if (kIsWeb) {
+      _errorMessage = youtubeAudioUnavailableOnWeb;
+      _updateState(PlaybackState.error);
+      return;
+    }
     debugPrint('[MusicPlayerController] Extracting audio for: ${song.title}');
 
     try {

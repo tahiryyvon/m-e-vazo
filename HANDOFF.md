@@ -2,7 +2,14 @@
 
 ## 0. Tâche en cours
 
-Aucune tâche en cours. Dernière mise à jour : 3 décembre 2026.
+- Demande (3 décembre 2026) : « Masquer YouTube » (le son YouTube ne marche pas sur le site : ne plus tenter la lecture sur Web, garder la recherche pour les paroles, proposer l'import de fichier).
+- Dernière mise à jour : 3 décembre 2026
+- Étapes :
+  - ✅ Contrôleur : sur Web, `_playYouTubeSong` ne tente plus l'extraction ; message clair (paroles conservées).
+  - ✅ Recherche : bandeau sur Web au-dessus des résultats.
+  - ✅ `flutter analyze` propre, 110 tests verts, build web OK. Hors Web, rien ne change (tout derrière `kIsWeb` ; relais = client normal hors Web).
+  - ⏳ Commit/push puis vérification sur https://me-vazo.vercel.app/ après redéploiement.
+- Points d'attention : les 7 fichiers paroles non commités ne sont pas de cette tâche.
 
 ## État
 
