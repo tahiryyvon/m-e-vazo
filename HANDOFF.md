@@ -74,6 +74,11 @@ Aucune tâche en cours. Dernière mise à jour : 3 décembre 2026.
 - Côté Dart : `lib/services/web_relay.dart` (`createRelayedClient()`, `relayMediaUrl()`), qui sur Web envoie tout au relais et ailleurs ne change rien. Branché dans `YoutubeService`, `LocalAudioProxy` web, `createPublicWebClient` (web) et le contrôleur (3e niveau de paroles désormais actif aussi sur Web). Relais configurable au build : `--dart-define=RELAY_URL=…`.
 - Vérifié dans le navigateur (serveur Node local imitant Vercel) : recherche YouTube (20 résultats), extraction du flux (MP4/AAC 128 kbps), repli web des paroles (paroles2chansons via DuckDuckGo). `flutter analyze` propre, `flutter test` : 110 verts.
 - **Bloquant hors relais (constaté le 3 décembre 2026)** : googlevideo renvoie 403 sur l'audio YouTube, aussi en natif depuis ce PC (script Dart : client par défaut et android → 403 ; tv/androidVr « unplayable » ; ios « unavailable »). Seul le premier Mo passe (plages bornées). youtube_explode_dart 3.1.0 est la dernière version. Pistes : attendre une mise à jour de la bibliothèque, jeton PO, ou autre source audio.
+- **Vérifié en production le 3 décembre 2026 sur https://me-vazo.vercel.app/** :
+  - site chargé, relais actif ; refus corrects (origine étrangère 403, IP privée 169.254.169.254 → 403) ;
+  - recherche YouTube : 20 résultats dans l'app ; paroles LRCLIB synchronisées (Imagine, 32 lignes) ; démo lue avec accords et paroles ;
+  - Bing et les sites de paroles passent par le relais ; DuckDuckGo bloque les IP Vercel (403 « error-lite »), Bing prend le relais ;
+  - audio YouTube : impossible. Depuis Vercel, YouTube répond « Video … is unavailable » à l'extraction (blocage des IP de datacenter), avant même le 403 googlevideo vu depuis ce PC.
 - À surveiller : le relais n'a pas de limite de débit (seulement la règle de même origine) ; Genius bloque les robots (403) ; le 3e niveau de paroles sur Web a échoué une fois (« Null check » dans `YoutubeLyricsService`), non investigué.
 
 ## Limites connues
