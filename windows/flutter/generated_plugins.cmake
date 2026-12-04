@@ -5,13 +5,11 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   audio_decoder
   audioplayers_windows
-  fullscreen_window
   media_kit_libs_windows_audio
   permission_handler_windows
   record_windows
   url_launcher_windows
   volume_controller
-  webview_win_floating
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

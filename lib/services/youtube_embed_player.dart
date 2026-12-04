@@ -10,11 +10,10 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 /// État simplifié du lecteur intégré, utilisé par MusicPlayerController.
 enum EmbedState { loading, playing, paused, buffering, ended }
 
-/// Lecteur YouTube officiel (IFrame Player API) dans une vue web.
-///
-/// YouTube ne livre plus l'audio aux applications tierces sans contourner
-/// ses protections ; le lecteur intégré est la voie autorisée. Conséquence :
-/// pas d'accès au son, donc pas d'analyse d'accords pour ces vidéos.
+/// Lecteur YouTube officiel (IFrame Player API), utilisé sur le **Web
+/// uniquement** : un navigateur ne peut pas lire le flux audio YouTube.
+/// Windows et Android gardent l'extraction audio d'origine (à ne pas changer).
+/// Conséquence sur le Web : pas d'accès au son, donc pas d'analyse d'accords.
 ///
 /// Le contrôleur YouTube (et sa vue web) n'est créé qu'au premier usage :
 /// les tests et les plateformes sans WebView ne le touchent jamais.

@@ -5,11 +5,9 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   audio_decoder
   audioplayers_linux
-  fullscreen_window
   record_linux
   url_launcher_linux
   volume_controller
-  webview_win_floating
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

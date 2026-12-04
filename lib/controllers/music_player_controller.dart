@@ -10,10 +10,13 @@ import '../models/lyric_line.dart';
 import '../models/chord_event.dart';
 import '../models/chord_timeline.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
+import '../services/youtube_service.dart';
 import '../services/web_relay.dart';
 import '../services/youtube_embed_player.dart';
 import '../services/windows_audio_player.dart';
+import '../services/local_audio_proxy.dart';
 import '../services/lrclib_service.dart';
+import '../services/stream_chord_analyzer.dart';
 import '../services/audio_chord_detector_service.dart';
 import '../services/capo_chords.dart';
 import '../services/recently_played_service.dart';
@@ -52,11 +55,13 @@ class MusicPlayerController extends ChangeNotifier {
   WindowsAudioPlayer? _windowsPlayer;
   AudioPlayer? _audioPlayer;
 
+  final YoutubeService _youtubeService = YoutubeService();
   final LrcLibService _lyricsService = LrcLibService();
   final WebLyricsService _webLyrics = WebLyricsService();
   final YoutubeLyricsService _youtubeLyrics = YoutubeLyricsService(
       client: YoutubeExplode(httpClient: YoutubeHttpClient(createRelayedClient())));
   final LocalTrackMetadata _localMetadata = LocalTrackMetadata();
+  final StreamChordAnalyzer _streamChordAnalyzer = StreamChordAnalyzer();
   final ScreenAwakeService _screenAwake = ScreenAwakeService();
 
   // Playback state
@@ -84,7 +89,7 @@ class MusicPlayerController extends ChangeNotifier {
   /// volume, so the player itself stays at full gain.
   Future<void> _applySongGain() async {
     if (_embedActive) {
-      // Lecteur YouTube intégré : muet et volume passent par l'IFrame API.
+      // Web : muet et volume passent par le lecteur YouTube intégré.
       try {
         await youtubeEmbed.setMuted(_songMuted);
         await youtubeEmbed.setVolume(_isMobile ? 1.0 : _volume);
@@ -108,9 +113,9 @@ class MusicPlayerController extends ChangeNotifier {
   /// Song-locked metronome, independent of the song's gain. Off by default.
   final Metronome metronome = Metronome();
 
-  /// Lecteur YouTube officiel intégré, pour les chansons YouTube sur toutes
-  /// les plateformes (YouTube ne livre plus l'audio aux lecteurs tiers).
-  /// Fichiers locaux et démo restent sur just_audio / media_kit.
+  /// Web uniquement : lecteur YouTube officiel intégré (le navigateur ne peut
+  /// pas lire le flux audio YouTube). Windows et Android gardent l'extraction
+  /// audio d'origine : _embedActive n'y passe jamais à true.
   final YoutubeEmbedPlayer youtubeEmbed = YoutubeEmbedPlayer();
   bool _embedActive = false;
   bool _embedListening = false;
@@ -291,12 +296,13 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Unified position stream (works on both Windows media_kit and just_audio)
   Stream<Duration> get positionStream {
-    final native = _isWindows
-        ? _windowsPlayer!.positionStream
-        : _audioPlayer!.positionStream;
-    // Chaque source ne compte que quand c'est elle qui joue.
+    if (_isWindows) {
+      return _windowsPlayer!.positionStream;
+    }
+    if (!kIsWeb) return _audioPlayer!.positionStream;
+    // Web : chaque source ne compte que quand c'est elle qui joue.
     return Rx.merge([
-      native.where((_) => !_embedActive),
+      _audioPlayer!.positionStream.where((_) => !_embedActive),
       youtubeEmbed.positionStream.where((_) => _embedActive),
     ]);
   }
@@ -709,11 +715,96 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
-  /// Chansons YouTube : lecteur officiel intégré (IFrame Player API), sur
-  /// toutes les plateformes. L'ancienne extraction du flux audio ne marche
-  /// plus : YouTube l'a protégée (défi JavaScript), et la contourner n'est
-  /// pas envisagé. La vue vidéo apparaît dans HomeScreen (YoutubeEmbedView).
   Future<void> _playYouTubeSong(Song song) async {
+    if (kIsWeb) {
+      await _playYouTubeEmbed(song);
+      return;
+    }
+    debugPrint('[MusicPlayerController] Extracting audio for: ${song.title}');
+
+    try {
+      if (_isWindows) {
+        // On Windows: use the loopback proxy to handle YouTube auth/signing,
+        // then media_kit (libmpv) reads from http://127.0.0.1 — no WMF restriction.
+        final proxyUrl = await LocalAudioProxy.instance.getProxyStreamUrl(song.id);
+        debugPrint('[MusicPlayerController] Streaming via proxy+media_kit: $proxyUrl');
+        await _windowsPlayer!.playUrl(proxyUrl);
+        _updateState(PlaybackState.playing);
+      } else if (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)) {
+        // Mobile playback: use local proxy streaming for instant start,
+        // and seamlessly fall back to chunked file download if upstream streaming fails.
+        bool playbackStarted = false;
+        try {
+          final proxyUrl = await LocalAudioProxy.instance.getProxyStreamUrl(song.id);
+          debugPrint('[MusicPlayerController] Streaming via proxy+just_audio: $proxyUrl');
+          await _audioPlayer!.stop();
+          await _audioPlayer!.setAudioSource(
+            AudioSource.uri(
+              Uri.parse(proxyUrl),
+              tag: MediaItem(
+                id: song.id,
+                title: song.title,
+                artist: song.artist,
+                artUri: song.thumbnailUrl != null ? Uri.parse(song.thumbnailUrl!) : null,
+              ),
+            ),
+          );
+          await _audioPlayer!.play();
+          playbackStarted = true;
+        } catch (proxyError) {
+          debugPrint('[MusicPlayerController] Mobile proxy streaming failed: $proxyError. Trying download fallback...');
+        }
+
+        if (!playbackStarted) {
+          final tmpFile = await _youtubeService.downloadToTempFile(song.id);
+          if (tmpFile == null || !tmpFile.existsSync()) {
+            _errorMessage = "Impossible de charger l'audio pour cette chanson.";
+            _updateState(PlaybackState.error);
+            return;
+          }
+          debugPrint('[MusicPlayerController] Playing downloaded temp file: ${tmpFile.path}');
+          await _audioPlayer!.stop();
+          await _audioPlayer!.setAudioSource(
+            AudioSource.file(
+              tmpFile.path,
+              tag: MediaItem(
+                id: song.id,
+                title: song.title,
+                artist: song.artist,
+                artUri: song.thumbnailUrl != null ? Uri.parse(song.thumbnailUrl!) : null,
+              ),
+            ),
+          );
+          await _audioPlayer!.play();
+        }
+      } else {
+        // Web / fallback
+        final streamUrl = await _youtubeService.getAudioStreamUrl(song.id);
+        if (streamUrl == null) {
+          _errorMessage = "Impossible d'extraire le flux audio pour cette chanson.";
+          _updateState(PlaybackState.error);
+          return;
+        }
+        await _audioPlayer!.stop();
+        await _audioPlayer!.setUrl(relayMediaUrl(streamUrl));
+        await _audioPlayer!.play();
+      }
+    } catch (e) {
+      if (e.toString().contains('Loading interrupted') || e.toString().contains('interrupted')) {
+        debugPrint('[MusicPlayerController] Ignored loading interrupted during transition');
+        return;
+      }
+      debugPrint('[MusicPlayerController] Playback setup error: $e');
+      _errorMessage = "Erreur audio : ${e.toString().split('\n').first}";
+      _updateState(PlaybackState.error);
+    }
+  }
+
+  /// Web uniquement : le navigateur ne peut pas lire le flux audio YouTube,
+  /// on passe par le lecteur officiel intégré (vue affichée par HomeScreen).
+  Future<void> _playYouTubeEmbed(Song song) async {
     debugPrint('[MusicPlayerController] YouTube embed: ${song.id}');
     try {
       _ensureEmbedListeners();
@@ -860,9 +951,13 @@ class MusicPlayerController extends ChangeNotifier {
       // Both local files and YouTube use audio time, independent of lyrics.
       SongChordsResult? result;
       final localPath = song.localPath;
-      final isYoutube = !song.isLocal && !song.isAsset;
       if (!kIsWeb && localPath != null) {
         result = await AudioChordDetectorService.analyzeAudioFile(localPath);
+      } else if (!kIsWeb) {
+        final url = await LocalAudioProxy.instance.getProxyStreamUrl(song.id);
+        if (generation != _metadataGeneration) return;
+        result = await _streamChordAnalyzer.analyze(Uri.parse(url),
+            isCurrent: () => generation == _metadataGeneration);
       }
 
       if (generation != _metadataGeneration) return;
@@ -873,12 +968,12 @@ class MusicPlayerController extends ChangeNotifier {
       _tuning = result?.tuning;
       _chordStatus = result != null && result.chords.isNotEmpty
           ? result.analysisMethod ?? 'Accords estimés · moteur expérimental'
-          : isYoutube
-              ? 'Accords indisponibles pour les vidéos YouTube '
-                  '(le lecteur officiel ne donne pas accès au son)'
-              : kIsWeb
+          : kIsWeb
+              ? (song.isLocal
                   ? 'Analyse des accords audio non disponible sur le Web'
-                  : 'Accords indisponibles · analyse audio non concluante';
+                  : 'Accords indisponibles pour les vidéos YouTube sur le site '
+                      '(le lecteur officiel ne donne pas accès au son)')
+              : 'Accords indisponibles · analyse audio non concluante';
       _currentChordIndex = -1;
       _syncChords(_playbackPosition);
 
@@ -1054,6 +1149,7 @@ class MusicPlayerController extends ChangeNotifier {
     _audioPlayer?.dispose();
     metronome.dispose();
     unawaited(youtubeEmbed.dispose());
+    _youtubeService.dispose();
     _webLyrics.dispose();
     _youtubeLyrics.dispose();
     _stateController.close();
