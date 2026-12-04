@@ -2,17 +2,7 @@
 
 ## 0. Tâche en cours
 
-- Demande (3 décembre 2026) : « Oui, lecteur officiel » (remplacer la lecture YouTube par le lecteur YouTube officiel intégré).
-- Dernière mise à jour : 3 décembre 2026
-- Étapes :
-  - ✅ Paquets : `youtube_player_iframe` 6.0.2 (Web/Android/iOS/macOS via webview_flutter), `webview_win_floating` 3.0.3 (Windows/Linux). 6.0.4 refusé (Dart 3.13 requis).
-  - ✅ `lib/services/youtube_embed_player.dart` + mode « vidéo intégrée » dans `MusicPlayerController` (position, pause, seek, volume, muet → vidéo ; fichiers locaux et démo inchangés).
-  - ✅ Vidéo affichée dans `HomeScreen` (toujours montée, hors IndexedStack) : barre latérale (bureau), colonne droite (paysage), bande au-dessus de la navigation (portrait). Viewport ≥ 200×200 (règle YouTube).
-  - ✅ Accords : pas d'analyse pour YouTube (pas d'accès au son) ; message clair.
-  - ⏳ `flutter analyze` propre, 110 tests verts. Branche `feat/lecteur-youtube-officiel` poussée : Vercel construit un aperçu (l'utilisateur demande de NE PAS compiler/lancer sur son PC pendant qu'il travaille, ni l'app Windows qui s'ouvre en plein écran ; tests dans le navigateur intégré uniquement).
-  - ⬜ Vérifier l'aperçu, puis fusionner dans `main`.
-  - ⬜ Défilement horizontal signalé sur la version PC quand on réduit la fenêtre : à diagnostiquer.
-- Points d'attention : ne pas utiliser le widget `YoutubePlayer` du paquet (OverlayPortal visible au-dessus des autres onglets sur mobile). Windows : vue web native flottante, rien ne peut s'afficher au-dessus. Créer le `YoutubePlayerController` paresseusement (les tests n'ont pas de plateforme WebView).
+Aucune tâche en cours. Dernière mise à jour : 4 décembre 2026.
 
 ## État
 
@@ -93,6 +83,16 @@
 - **Vercel** : projet unique `me-vazo` (équipe `tahiry-yvon-rabarisoas-projects`), redéployé à chaque push sur `main`. Le doublon `m-e-vazo` (même dépôt) a été supprimé à la demande de l'utilisateur. CLI Vercel 68.5.0 installée et connectée (`tahiryyvon`), plugin Vercel et MCP `https://mcp.vercel.com` ajoutés à Claude Code.
 - **Pourquoi aucune chanson YouTube ne se lit (diagnostic du 3 décembre 2026, toutes plateformes)** : YouTube exige désormais qu'un « défi JavaScript » (paramètre `n` des URL googlevideo) soit résolu avant de livrer l'audio ; sans cela, seul le premier Mo passe puis 403. youtube_explode_dart 3.1.0 ne le fait qu'avec un moteur JS externe (`DenoEJSSolver`, Deno requis), que l'app ne fournit pas. **Décision : ne pas implémenter ce contournement** (c'est une protection anti-robots de YouTube ; un essai de résolveur via Node a été refusé par le garde-fou de l'assistant). Ce qui marche : démo, fichiers locaux, paroles, recherche. Piste légitime à décider avec l'utilisateur : lecteur YouTube officiel intégré (IFrame Player API / WebView), sans accès à l'audio donc sans analyse d'accords.
 - Modifications paroles de l'utilisateur commitées le 3 décembre 2026 (`62b24b4`).
+- **Lecteur YouTube officiel intégré (4 décembre 2026)** : les chansons YouTube se lisent dans le lecteur officiel (IFrame Player API) sur toutes les plateformes, à la place de l'extraction audio bloquée par YouTube.
+  - Paquets : `youtube_player_iframe` 6.0.2 (6.0.4 exige Dart 3.13), `webview_flutter`, `webview_win_floating` 3.0.3 (Windows/Linux, vue web native posée par-dessus la fenêtre : rien ne s'affiche au-dessus).
+  - `lib/services/youtube_embed_player.dart` : contrôleur créé paresseusement, position toutes les 100 ms, état, erreurs (dédoublonnées, remises à zéro à chaque chargement), `reset()` pour fermer. Contournement d'un bug du paquet sur Web : `seekTo` à deux arguments ignoré → `player.seekTo(s)` à un argument.
+  - `MusicPlayerController` : mode `_embedActive` (position, pause, reprise, sauts, volume, muet → vidéo). Fichiers locaux et démo : chemin just_audio / media_kit inchangé. Pas d'analyse d'accords pour YouTube (message dédié). Ancienne extraction (LocalAudioProxy, StreamChordAnalyzer, YoutubeService) n'est plus appelée par le contrôleur ; fichiers conservés.
+  - `lib/widgets/youtube_embed_view.dart` + `HomeScreen` : vidéo hors de l'IndexedStack (reste visible et joue sur tous les onglets), ≥ 200 × 200 px (règle YouTube) : bas de la barre latérale (bureau), colonne droite (paysage compact), au-dessus de la navigation (portrait, où le panneau d'accords vide est masqué). Reste affichée après la lecture (la retirer recharge le lecteur sur Web) ; croix pour fermer quand rien n'y joue. Bandeau Web « le son n'est pas lu » retiré.
+  - Vérifié dans le navigateur intégré sur un aperçu Vercel : lecture, pause/reprise, ±10 s (aussi en pause), saut par la barre, paroles synchronisées qui suivent la vidéo, erreur « intégration interdite » puis vidéo suivante sans erreur résiduelle, passage à la démo (vidéo arrêtée), fermeture, affichage téléphone.
+  - **Non vérifié** : app Windows (webview_win_floating) et Android sur appareil. L'utilisateur ne veut pas de compilation ni de lancement sur son PC pendant qu'il travaille (l'app Windows s'ouvre en plein écran).
+  - Beaucoup de vidéos officielles de maisons de disques interdisent l'intégration (erreur 150/152) : l'app le dit ; il faut choisir une autre version.
+  - Paroles : les titres comme « Imagine - 1971 » ou avec emoji ne sont pas nettoyés avant la recherche (pas de résultat) ; piste d'amélioration de `TitleParser`.
+- Défilement horizontal signalé par l'utilisateur sur la « version PC » quand on réduit la fenêtre : non reproduit sur le site (1100/1000/900 px). Question posée : site ou app Windows, et quel écran.
 - À surveiller : le relais n'a pas de limite de débit (seulement la règle de même origine) ; Genius bloque les robots (403) ; le 3e niveau de paroles sur Web a échoué une fois (« Null check » dans `YoutubeLyricsService`), non investigué.
 
 ## Limites connues

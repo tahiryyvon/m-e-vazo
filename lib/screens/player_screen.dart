@@ -299,7 +299,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
             showChordsHeader: false,
           ),
         ),
-        MobileChordPanel(controller: widget.controller),
+        // Vidéo YouTube : pas d'accords (pas d'accès au son) et la vidéo
+        // occupe déjà le bas de l'écran ; on rend la place aux paroles.
+        if (!widget.controller.isYoutubeEmbedActive)
+          MobileChordPanel(controller: widget.controller),
         _buildPlayerControls(compact: true),
       ],
     );
