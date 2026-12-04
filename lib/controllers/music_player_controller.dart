@@ -18,6 +18,8 @@ import '../services/local_audio_proxy.dart';
 import '../services/lrclib_service.dart';
 import '../services/stream_chord_analyzer.dart';
 import '../services/audio_chord_detector_service.dart';
+import '../services/browser_audio_file.dart';
+import '../services/web_chord_analysis.dart';
 import '../services/capo_chords.dart';
 import '../services/recently_played_service.dart';
 import '../utils/title_parser.dart';
@@ -943,6 +945,28 @@ class MusicPlayerController extends ChangeNotifier {
     return [for (final i in indexed) lines[i]];
   }
 
+  /// Web : fichier importé (URL blob) décodé par le navigateur, puis même
+  /// analyse qu'Android à 22 050 Hz. Pas d'isolate sur le Web : le calcul
+  /// tient le fil principal quelques secondes, avant le début de la lecture.
+  Future<SongChordsResult?> _analyzeImportedFileOnWeb(
+      String url, int generation) async {
+    _chordStatus = 'Analyse des accords du fichier…';
+    notifyListeners();
+    final bytes = await readBlobUrl(url);
+    if (bytes == null || generation != _metadataGeneration) return null;
+    final pcm = await decodeAudioMono(bytes, WebChordAnalysis.sampleRate);
+    if (pcm == null || generation != _metadataGeneration) return null;
+    // Laisse l'interface afficher le message avant le calcul.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (generation != _metadataGeneration) return null;
+    final sw = Stopwatch()..start();
+    final result = WebChordAnalysis.analyze(pcm);
+    debugPrint('[MusicPlayerController] Web chord analysis: '
+        '${pcm.length / WebChordAnalysis.sampleRate} s audio in '
+        '${sw.elapsedMilliseconds} ms');
+    return result;
+  }
+
   Future<void> _loadChords(
     Song song, {
     required int generation,
@@ -951,7 +975,9 @@ class MusicPlayerController extends ChangeNotifier {
       // Both local files and YouTube use audio time, independent of lyrics.
       SongChordsResult? result;
       final localPath = song.localPath;
-      if (!kIsWeb && localPath != null) {
+      if (kIsWeb && localPath != null) {
+        result = await _analyzeImportedFileOnWeb(localPath, generation);
+      } else if (!kIsWeb && localPath != null) {
         result = await AudioChordDetectorService.analyzeAudioFile(localPath);
       } else if (!kIsWeb) {
         final url = await LocalAudioProxy.instance.getProxyStreamUrl(song.id);
@@ -970,7 +996,8 @@ class MusicPlayerController extends ChangeNotifier {
           ? result.analysisMethod ?? 'Accords estimés · moteur expérimental'
           : kIsWeb
               ? (song.isLocal
-                  ? 'Analyse des accords audio non disponible sur le Web'
+                  ? 'Accords indisponibles · format non lu par le navigateur '
+                      'ou analyse non concluante'
                   : 'Accords indisponibles pour les vidéos YouTube sur le site '
                       '(le lecteur officiel ne donne pas accès au son)')
               : 'Accords indisponibles · analyse audio non concluante';

@@ -249,7 +249,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             const Text(
               'Les fichiers importés restent disponibles dans cet onglet. '
               'Après rechargement, sélectionnez-les à nouveau. '
-              'L’analyse des accords audio n’est pas encore disponible sur le Web.',
+              'Les accords sont analysés quelques secondes avant la lecture.',
               style: TextStyle(color: Color(0xFFAAAAAA), fontSize: 12),
             ),
         ],
