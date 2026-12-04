@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/retry.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 /// Lightweight in-app loopback proxy server to stream YouTube audio directly
@@ -18,7 +19,19 @@ class LocalAudioProxy {
   LocalAudioProxy._internal();
 
   HttpServer? _server;
-  final YoutubeExplode _yt = YoutubeExplode();
+
+  /// Pendant getManifest, la bibliothèque envoie une requête HEAD par flux
+  /// pour connaître sa taille. googlevideo coupe parfois la connexion
+  /// (« Connection closed before full header ») et une seule coupure fait
+  /// échouer tout le manifeste : on refait la requête coupée (2 fois max).
+  final YoutubeExplode _yt = YoutubeExplode(
+    httpClient: YoutubeHttpClient(RetryClient(
+      http.Client(),
+      retries: 2,
+      when: (_) => false,
+      whenError: (error, _) => error is http.ClientException,
+    )),
+  );
   int _port = 0;
   Future<int>? _starting;
   final String _token = List.generate(32, (_) => Random.secure().nextInt(256))
