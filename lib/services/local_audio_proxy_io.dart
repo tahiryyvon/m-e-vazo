@@ -90,8 +90,8 @@ class LocalAudioProxy {
 
     final future = () async {
       try {
-        final manifest = await _yt.videos.streamsClient.getManifest(videoId)
-            .timeout(const Duration(seconds: 20));
+        final manifest = await _fetchManifest(videoId);
+        if (manifest == null) return null;
 
         // 1. Prioritize muxed MP4 (e.g. 360p itag 18):
         // YouTube attaches ratebypass=yes to muxed streams, which completely eliminates
@@ -128,6 +128,36 @@ class LocalAudioProxy {
 
     _inFlightFetches[videoId] = future;
     return await future;
+  }
+
+  /// YouTube décide à chaque requête s'il donne des flux utilisables au
+  /// client imité : on essaie le client par défaut de la bibliothèque, puis
+  /// le client « android », et on refait une tentative si tout a échoué.
+  /// Un manifeste obtenu est gardé tel quel, même sans flux mixte : la vidéo
+  /// n'en a pas (source < 360p), un autre client n'en fabriquera pas.
+  Future<StreamManifest?> _fetchManifest(String videoId) async {
+    const clientSets = <List<YoutubeApiClient>?>[
+      null, // défaut : androidSdkless puis tv
+      [YoutubeApiClient.android],
+    ];
+    for (var attempt = 1; attempt <= 2; attempt++) {
+      for (final clients in clientSets) {
+        try {
+          final manifest = await (clients == null
+                  ? _yt.videos.streamsClient.getManifest(videoId)
+                  : _yt.videos.streamsClient
+                      .getManifest(videoId, ytClients: clients))
+              .timeout(const Duration(seconds: 15));
+          return manifest;
+        } catch (e) {
+          debugPrint('[LocalAudioProxy] Manifest $videoId '
+              '(${clients == null ? 'défaut' : 'android'}, essai $attempt) : '
+              '${e.toString().split('\n').first}');
+        }
+      }
+      if (attempt == 1) await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    return null;
   }
 
   void _handleRequest(HttpRequest request) async {
