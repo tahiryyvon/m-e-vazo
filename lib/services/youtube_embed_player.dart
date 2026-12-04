@@ -28,6 +28,7 @@ class YoutubeEmbedPlayer {
   final _error = StreamController<YoutubeError>.broadcast();
 
   Duration? _duration;
+  YoutubeError _lastError = YoutubeError.none;
 
   /// Position de lecture, mise à jour toutes les 100 ms pendant la lecture.
   Stream<Duration> get positionStream => _position.stream;
@@ -61,7 +62,12 @@ class YoutubeEmbedPlayer {
     _subscriptions.add(controller.stream.listen((value) {
       final metaDuration = value.metaData.duration;
       if (metaDuration > Duration.zero) _duration = metaDuration;
-      if (value.error != YoutubeError.none) _error.add(value.error);
+      // Le paquet garde la dernière erreur dans chaque valeur : on ne
+      // signale qu'un changement (remis à zéro à chaque chargement).
+      if (value.error != _lastError) {
+        _lastError = value.error;
+        if (value.error != YoutubeError.none) _error.add(value.error);
+      }
       final mapped = switch (value.playerState) {
         PlayerState.playing => EmbedState.playing,
         PlayerState.paused => EmbedState.paused,
@@ -99,6 +105,9 @@ class YoutubeEmbedPlayer {
     _duration = knownDuration;
     _position.add(Duration.zero);
     _state.add(EmbedState.loading);
+    // Oublie l'erreur de la vidéo précédente.
+    _lastError = YoutubeError.none;
+    youtube.update(error: YoutubeError.none);
     await youtube.loadVideoById(videoId: videoId);
   }
 
@@ -123,8 +132,15 @@ class YoutubeEmbedPlayer {
 
   Future<void> seek(Duration position) async {
     _position.add(position);
-    await youtube.seekTo(
-        seconds: position.inMilliseconds / 1000, allowSeekAhead: true);
+    final seconds = position.inMilliseconds / 1000;
+    if (kIsWeb) {
+      // Bug de youtube_player_iframe 6.0.2 sur Web : seekTo envoie
+      // « player.seekTo(s, true) », que la page du lecteur rejette (elle ne
+      // décode qu'un argument JSON). Avec un seul argument, ça passe.
+      await youtube.webViewController.runJavaScript('player.seekTo($seconds)');
+      return;
+    }
+    await youtube.seekTo(seconds: seconds, allowSeekAhead: true);
   }
 
   /// Volume de 0 à 1 (le lecteur YouTube attend 0 à 100).
@@ -150,6 +166,7 @@ class YoutubeEmbedPlayer {
     _youtube = null;
     _initStarted = false;
     _duration = null;
+    _lastError = YoutubeError.none;
     _position.add(Duration.zero);
     _state.add(EmbedState.loading);
     try {

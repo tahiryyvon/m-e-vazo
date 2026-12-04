@@ -407,6 +407,8 @@ class MusicPlayerController extends ChangeNotifier {
       if (!_embedActive || _isPreparingPlayback) return;
       switch (embedState) {
         case EmbedState.playing:
+          // Une vidéo qui joue efface l'erreur d'une vidéo précédente.
+          _errorMessage = null;
           _updateState(PlaybackState.playing);
         case EmbedState.paused:
           _updateState(PlaybackState.paused);
@@ -420,6 +422,12 @@ class MusicPlayerController extends ChangeNotifier {
     }));
     _playerSubscriptions.add(youtubeEmbed.positionStream.listen((position) {
       if (!_embedActive || _isPreparingPlayback) return;
+      // Pendant un chargement, des positions de la vidéo précédente peuvent
+      // encore arriver : elles ne doivent pas faire avancer les paroles.
+      if (youtubeEmbed.state == EmbedState.loading &&
+          position > Duration.zero) {
+        return;
+      }
       final duration = youtubeEmbed.duration;
       if (duration != null && duration.inMilliseconds > 0) {
         final progress = position.inMilliseconds / duration.inMilliseconds;
