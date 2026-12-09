@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../controllers/music_player_controller.dart';
@@ -19,7 +20,11 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final MusicPlayerController _controller = MusicPlayerController();
-  int _currentIndex = 0;
+  /// Sur le Web, YouTube ne donne ni accords, ni tonalité, ni tempo (pas
+  /// d'accès au son) : l'onglet de recherche YouTube est retiré du site et
+  /// l'app s'ouvre sur la bibliothèque. Windows et Android : inchangé.
+  static const bool _youtubeSearch = !kIsWeb;
+  int _currentIndex = _youtubeSearch ? 0 : 2;
 
   @override
   void initState() {
@@ -106,7 +111,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final screens = [
-      SearchScreen(onSongSelected: _onSongSelected, controller: _controller),
+      if (_youtubeSearch)
+        SearchScreen(onSongSelected: _onSongSelected, controller: _controller)
+      else
+        const SizedBox.shrink(),
       PlayerScreen(controller: _controller),
       LibraryScreen(onSongSelected: _onSongSelected,
         onQueueChanged: _controller.setPlaybackQueue),
@@ -164,12 +172,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _NavRailIcon(
-                    icon: Icons.search_rounded,
-                    isSelected: _currentIndex == 0,
-                    onTap: () => setState(() => _currentIndex = 0),
-                  ),
-                  const SizedBox(height: 4),
+                  if (_youtubeSearch) ...[
+                    _NavRailIcon(
+                      icon: Icons.search_rounded,
+                      isSelected: _currentIndex == 0,
+                      onTap: () => setState(() => _currentIndex = 0),
+                    ),
+                    const SizedBox(height: 4),
+                  ],
                   _NavRailIcon(
                     icon: Icons.music_note_rounded,
                     isSelected: _currentIndex == 1,
@@ -301,12 +311,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
 
                   // Nav items
-                  _SidebarItem(
-                    icon: Icons.search_rounded,
-                    label: 'Discover',
-                    isSelected: _currentIndex == 0,
-                    onTap: () => setState(() => _currentIndex = 0),
-                  ),
+                  if (_youtubeSearch)
+                    _SidebarItem(
+                      icon: Icons.search_rounded,
+                      label: 'Discover',
+                      isSelected: _currentIndex == 0,
+                      onTap: () => setState(() => _currentIndex = 0),
+                    ),
                   _SidebarItem(
                     icon: Icons.music_note_rounded,
                     label: 'Player',
@@ -385,8 +396,10 @@ class _HomeScreenState extends State<HomeScreen> {
             child: SafeArea(
               top: false,
               child: BottomNavigationBar(
-                currentIndex: _currentIndex,
-                onTap: (index) => setState(() => _currentIndex = index),
+                // Sans l'onglet de recherche (Web), les boutons sont décalés d'un cran.
+                currentIndex: _currentIndex - (_youtubeSearch ? 0 : 1),
+                onTap: (index) => setState(
+                    () => _currentIndex = index + (_youtubeSearch ? 0 : 1)),
                 backgroundColor: Colors.transparent,
                 elevation: 0,
                 selectedItemColor: const Color(0xFFFF8C00),
@@ -397,11 +410,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 unselectedLabelStyle: const TextStyle(fontSize: 11),
                 items: const [
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.search_rounded),
-                    activeIcon: Icon(Icons.search_rounded),
-                    label: 'Search',
-                  ),
+                  if (_youtubeSearch)
+                    BottomNavigationBarItem(
+                      icon: Icon(Icons.search_rounded),
+                      activeIcon: Icon(Icons.search_rounded),
+                      label: 'Search',
+                    ),
                   BottomNavigationBarItem(
                     icon: Icon(Icons.music_note_rounded),
                     activeIcon: Icon(Icons.music_note_rounded),
